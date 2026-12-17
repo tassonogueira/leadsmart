@@ -38,6 +38,7 @@ export default function App() {
   const [savedQuery, setSavedQuery] = useState('');
   const [savedStatus, setSavedStatus] = useState<LeadStatus | 'all'>('all');
   const [editing, setEditing] = useState<SavedLead | null>(null);
+  const [deleting, setDeleting] = useState<SavedLead | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); }, [saved]);
@@ -180,7 +181,7 @@ export default function App() {
                     <td className="py-3 pr-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 font-bold">{lead.leadStatus}</span></td>
                     <td className="py-3 pr-3">{lead.contactName || '—'}<br /><span className="text-slate-500">{lead.contactEmail || lead.contactPhone}</span></td>
                     <td className="max-w-xs py-3 pr-3 text-slate-600">{lead.notes || '—'}</td>
-                    <td className="py-3"><div className="flex gap-2"><button aria-label="Edit lead" onClick={() => setEditing({ ...lead })} className="rounded-lg border p-2 hover:bg-slate-50"><Pencil size={17} /></button><button aria-label="Delete lead" onClick={() => { if (confirm(`Delete ${lead.tradeName || lead.legalName}?`)) setSaved(saved.filter((item) => item.id !== lead.id)); }} className="rounded-lg border p-2 text-red-600 hover:bg-red-50"><Trash2 size={17} /></button></div></td>
+                    <td className="py-3"><div className="flex gap-2"><button aria-label="Edit lead" onClick={() => setEditing({ ...lead })} className="rounded-lg border p-2 hover:bg-slate-50"><Pencil size={17} /></button><button aria-label="Delete lead" onClick={() => setDeleting(lead)} className="rounded-lg border p-2 text-red-600 hover:bg-red-50"><Trash2 size={17} /></button></div></td>
                   </tr>))}
                 </tbody></table></div>
             )}
@@ -189,6 +190,19 @@ export default function App() {
 
         <footer className="py-8 text-center text-sm text-slate-500">Public company data does not equal consent to spam. Use a lawful basis, identify yourself clearly, and honor opt-outs under Brazil's LGPD.</footer>
       </main>
+
+      {deleting && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/50 p-0 sm:items-center sm:justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+          <div className="w-full rounded-t-3xl bg-white p-6 sm:max-w-md sm:rounded-3xl">
+            <div className="mb-4 flex items-start justify-between gap-3"><h3 id="delete-title" className="text-xl font-black">Delete saved lead?</h3><button aria-label="Close" onClick={() => setDeleting(null)}><X /></button></div>
+            <p className="text-slate-600">Delete <strong>{deleting.tradeName || deleting.legalName}</strong> ({formatCnpj(deleting.cnpj)}) from this browser? This cannot be undone.</p>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button className="rounded-xl border border-slate-300 py-3 font-bold" onClick={() => setDeleting(null)}>Cancel</button>
+              <button className="rounded-xl bg-red-600 py-3 font-bold text-white hover:bg-red-700" onClick={() => { setSaved(saved.filter((item) => item.id !== deleting.id)); setNotice(`${deleting.tradeName || deleting.legalName} deleted.`); setDeleting(null); }}>Delete lead</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/50 p-0 sm:items-center sm:justify-center sm:p-4" role="dialog" aria-modal="true">

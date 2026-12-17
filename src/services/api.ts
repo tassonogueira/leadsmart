@@ -15,19 +15,23 @@ const pick = (obj: Record<string, unknown>, keys: string[]) => {
   return undefined;
 };
 
-function mapCasaDosDados(item: Record<string, unknown>): Lead | null {
+function mapCasaDosDados(item: Record<string, unknown>, filters?: SearchFilters): Lead | null {
   const cnpj = digits(pick(item, ['cnpj', 'CNPJ', 'numero_cnpj']) || '');
   if (cnpj.length !== 14) return null;
+  const registration = item.situacao_cadastral;
+  const status = registration && typeof registration === 'object'
+    ? pick(registration as Record<string, unknown>, ['situacao_atual', 'situacao', 'descricao'])
+    : pick(item, ['situacao_cadastral', 'situacao']);
   return {
     cnpj,
     legalName: pick(item, ['razao_social', 'nome', 'legal_name']) || 'Company name unavailable',
     tradeName: pick(item, ['nome_fantasia', 'fantasia']),
-    cnae: pick(item, ['codigo_atividade_principal', 'cnae_fiscal', 'cnae_principal', 'cnae']),
+    cnae: pick(item, ['codigo_atividade_principal', 'cnae_fiscal', 'cnae_principal', 'cnae']) || (filters?.cnae ? digits(filters.cnae) : undefined),
     cnaeDescription: pick(item, ['descricao_atividade_principal', 'cnae_fiscal_descricao']),
-    status: pick(item, ['situacao_cadastral', 'situacao']),
-    city: pick(item, ['municipio', 'cidade']),
-    state: pick(item, ['uf', 'estado']),
-    neighborhood: pick(item, ['bairro']),
+    status,
+    city: pick(item, ['municipio', 'cidade']) || filters?.city.trim() || undefined,
+    state: pick(item, ['uf', 'estado']) || filters?.state || undefined,
+    neighborhood: pick(item, ['bairro']) || filters?.neighborhood.trim() || undefined,
     address: [pick(item, ['descricao_tipo_de_logradouro', 'tipo_logradouro']), pick(item, ['logradouro']), pick(item, ['numero'])].filter(Boolean).join(' '),
     zip: pick(item, ['cep']),
     phone: pick(item, ['telefone', 'telefone_1']),
@@ -35,6 +39,14 @@ function mapCasaDosDados(item: Record<string, unknown>): Lead | null {
     openedAt: pick(item, ['data_inicio_atividade', 'data_abertura']),
     source: 'Casa dos Dados public search (Receita Federal open CNPJ data)',
   };
+}
+
+export function parseCasaDosDadosResponse(data: Record<string, unknown>, filters?: SearchFilters): SearchResult {
+  const raw = data.cnpjs || data.cnpj || data.data || data.resultados || data.empresas || [];
+  const leads = Array.isArray(raw)
+    ? raw.map((item) => mapCasaDosDados(item as Record<string, unknown>, filters)).filter((x): x is Lead => Boolean(x))
+    : [];
+  return { total: Number(data.total || data.quantidade || leads.length), leads };
 }
 
 export async function searchCompanies(filters: SearchFilters, signal?: AbortSignal): Promise<SearchResult> {
@@ -59,9 +71,7 @@ export async function searchCompanies(filters: SearchFilters, signal?: AbortSign
     });
     if (!response.ok) throw new Error(`Public search returned HTTP ${response.status}.`);
     const data = await response.json() as Record<string, unknown>;
-    const raw = (data.cnpj || data.data || data.resultados || data.empresas || []) as Record<string, unknown>[];
-    const leads = Array.isArray(raw) ? raw.map(mapCasaDosDados).filter((x): x is Lead => Boolean(x)) : [];
-    return { total: Number(data.total || data.quantidade || leads.length), leads };
+    return parseCasaDosDadosResponse(data, filters);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new Error('The public Casa dos Dados search timed out or was cancelled. No sample leads were generated. Try narrower filters, retry, or validate a known CNPJ below.');
